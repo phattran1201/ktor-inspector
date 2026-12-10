@@ -1,0 +1,95 @@
+# Ktor Inspector
+
+> Android library (Kotlin, Jetpack Compose) that records an app's HTTP calls on the device and shows them in an
+> in-app inspector: timeline, request/response detail, floating live log, cURL, send again, support upload.
+> Works with Ktor (plugin) or OkHttp/Retrofit (interceptor). Secrets are masked before storage. Android only.
+
+Coordinates: `com.github.phattran1201:ktor-inspector:0.0.1` from JitPack (`maven("https://jitpack.io")`).
+Requires minSdk 29, Kotlin 2.4, Compose BOM 2026.06+. The app must add its own Ktor or OkHttp dependency.
+
+## Setup (copy exactly, in this order)
+
+```kotlin
+import io.github.phattran1201.ktorinspector.KtorInspector
+import io.github.phattran1201.ktorinspector.KtorInspectorConfig
+import io.github.phattran1201.ktorinspector.ktor.installKtorInspector          // Ktor
+import io.github.phattran1201.ktorinspector.okhttp.KtorInspectorInterceptor    // OkHttp
+import io.github.phattran1201.ktorinspector.ui.KtorInspectorHost
+import io.github.phattran1201.ktorinspector.ui.rememberKtorInspectorHostState
+
+// 1. ONE instance for the whole app (DI @Singleton or Application field). Never create one per screen or per client.
+val inspector = KtorInspector.create(
+  context,
+  KtorInspectorConfig(
+    clock = System::currentTimeMillis,              // required
+    credentialPaths = setOf("/auth/login", "/auth/refresh"),
+  ),
+)
+
+// 2a. Ktor: call AFTER the client is built and AFTER auth/retry interceptors are installed.
+val client = HttpClient(OkHttp) { /* plugins */ }
+client.installKtorInspector(inspector, allowResend = { BuildConfig.DEBUG })
+
+// 2b. OkHttp/Retrofit: add as an application interceptor.
+val okHttp = OkHttpClient.Builder().addInterceptor(KtorInspectorInterceptor(inspector)).build()
+
+// 3. UI: last child of the root Box so it draws above the app.
+val requestLog = rememberKtorInspectorHostState()
+Box(Modifier.fillMaxSize()) {
+  AppContent(onOpenLog = { requestLog.open() })
+  KtorInspectorHost(inspector, requestLog, enabled = BuildConfig.DEBUG)
+}
+```
+
+## Rules
+
+- DO keep a single `KtorInspector` instance; inject it where needed.
+- DO install the Ktor plugin last so retries and token-refresh replays are logged with final headers.
+- DO list login/refresh/token endpoints in `credentialPaths`, and add custom auth headers to `sensitiveHeaders`
+  (`KtorInspectorConfig.DEFAULT_SENSITIVE_HEADERS + "x-my-token"`).
+- DO call `inspector.clear()` (suspend) when the signed-in account or tenant changes: customer data is not masked.
+- DO gate the UI with `enabled` (debug builds, internal or support users). Recording runs regardless.
+- DO mark requests that upload the log itself: `attributes.put(KtorInspectorSkip, Unit)`.
+- DON'T return `true` from `allowResend` in production for all users: send again repeats real POST/PUT/DELETE calls.
+- DON'T wrap `KtorInspectorHost` in a `Dialog`/`Popup`: it opens no window; pass `container` to put the screen in
+  your own dialog, e.g. `container = { onDismiss, content -> MyDialog(onDismiss) { content() } }`.
+- DON'T read `noBackupFilesDir/ktor-inspector` yourself; the file format is internal and may change.
+- DON'T use `KtorInspector.inMemory()` in production; it is for tests and previews.
+
+## API
+
+| Symbol | Package | Purpose |
+| --- | --- | --- |
+| `KtorInspector.create(context, config)` | root | File-backed recorder (production) |
+| `KtorInspector.inMemory(config?)` | root | In-memory recorder (tests/previews) |
+| `KtorInspectorConfig(clock, credentialPaths, sensitiveHeaders, sensitiveKeys, retentionMillis, capacity, maxBodyChars, maxStorageChars, directoryName, onError)` | root | Configuration |
+| `HttpClient.installKtorInspector(inspector, allowResend)` | `.ktor` | Ktor recording + enables send again |
+| `KtorInspectorSkip` | `.ktor` | Request attribute: do not record this call |
+| `KtorInspectorInterceptor(inspector)` | `.okhttp` | OkHttp recording (no send again) |
+| `inspector.record(HttpCapture(...))` | root | Record a call from any other client |
+| `inspector.summaries` / `inFlight` / `pending` | root | Flows of the timeline and running calls |
+| `inspector.clear()`, `startDiagnostic()`, `stopDiagnostic()` | root | Maintenance (suspend) |
+| `KtorInspectorHost(inspector, state, enabled, modifier, colors, typography, formats, share, supportSender, container)` | `.ui` | Screen + floating log, wired |
+| `rememberKtorInspectorHostState()`; `state.open(focusId?)`, `state.close()` | `.ui` | Open/close the screen |
+| `KtorInspectorScreen(inspector, modifier, colors, typography, formats, share, focusId, onMinimize, supportSender)` | `.ui` | Full screen only |
+| `KtorInspectorFloatingOverlay(inspector, onOpen, modifier, colors, typography, formats)` | `.ui` | Floating log only |
+| `KtorInspectorColors`, `KtorInspectorTypography`, `KtorInspectorFormats(time, dateTime)`, `KtorInspectorShareOptions(title, fileName, header)`, `KtorInspectorDefaults` | `.ui` | Theming and formatting |
+| `KtorInspectorSupportSender { part -> Boolean }`, `KtorInspectorSupportPart` | root | Upload "Send to support" parts to your backend |
+
+## Upload to a log backend
+
+```kotlin
+val sender = KtorInspectorSupportSender { part ->
+  client.post("https://logs.example.com/logs") {
+    attributes.put(KtorInspectorSkip, Unit)
+    contentType(ContentType.Application.Json)
+    setBody("""{"level":"${part.level}","message":${Json.encodeToString(part.message)},"data":${part.dataJson}}""")
+  }.status.isSuccess()
+}
+KtorInspectorHost(inspector, requestLog, supportSender = sender)
+```
+
+## Docs
+
+- [README](README.md): overview, configuration table, security notes
+- [CHANGELOG](CHANGELOG.md): versions

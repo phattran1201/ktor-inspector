@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Own authority and class, so it never clashes with the host app's FileProvider. -->
+        <provider
+            android:name="io.github.phattran1201.ktorinspector.ui.KtorInspectorFileProvider"
+            android:authorities="${applicationId}.ktorinspector.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
