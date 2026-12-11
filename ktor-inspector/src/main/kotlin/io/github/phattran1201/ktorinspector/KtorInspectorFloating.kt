@@ -12,8 +12,9 @@ public enum class KtorInspectorFloatingStyle {
 /**
  * The floating mini log shown over the app after "Minimize": [style], how many calls the open line shows ([rows], from
  * [MIN_ROWS] to [MAX_ROWS]), whether the [KtorInspectorFloatingStyle.Expandable] line is open ([expanded]), whether only
- * failures show and which [method] (null: every method), its [width] in dp (from [MIN_WIDTH] to [MAX_WIDTH]), whether rows have a send-again button ([sendAgain], only where [KtorInspector.canResend]), and where it sits ([x], [y] as fractions of the screen: [y] its top edge, so it opens downward; [x] its left edge up
- * to 0.5 and its right edge past it, so it widens away from the nearer side). Kept across restarts.
+ * failures show and which [method] (null: every method), its [width] in dp (from [MIN_WIDTH] to [MAX_WIDTH]), whether rows have a send-again button ([sendAgain], only where [KtorInspector.canResend]), where it sits ([x], [y] as fractions of the screen: [y] its top edge, so it opens downward; [x] its left edge up
+ * to 0.5 and its right edge past it, so it widens away from the nearer side), and whether [docked] collapses the
+ * [KtorInspectorFloatingStyle.Expandable] list into a round bubble (tapping it restores the list). Kept across restarts.
  */
 public data class KtorInspectorFloating(
   val visible: Boolean = false,
@@ -26,6 +27,7 @@ public data class KtorInspectorFloating(
   val sendAgain: Boolean = false,
   val x: Float = 1f,
   val y: Float = DEFAULT_Y,
+  val docked: Boolean = false,
 ) {
   public companion object {
     public const val DEFAULT_ROWS: Int = 5

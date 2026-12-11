@@ -240,7 +240,7 @@ private fun KtorInspectorContent(
               icon = KtorInspectorIcons.PictureInPicture,
               onClick = {
                 scope.launch {
-                  inspector.updateFloating { it.copy(visible = true) }
+                  inspector.updateFloating { it.copy(visible = true, docked = false) }
                   minimize()
                 }
               },

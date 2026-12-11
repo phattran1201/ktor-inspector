@@ -335,6 +335,7 @@ private fun encodeFloating(floating: KtorInspectorFloating): String =
     put("sendAgain", floating.sendAgain)
     put("x", floating.x)
     put("y", floating.y)
+    put("docked", floating.docked)
   }.toString()
 
 private fun decodeFloating(text: String): KtorInspectorFloating {
@@ -355,6 +356,7 @@ private fun decodeFloating(text: String): KtorInspectorFloating {
     width = json.string("width")?.toIntOrNull()?.coerceIn(KtorInspectorFloating.MIN_WIDTH, KtorInspectorFloating.MAX_WIDTH) ?: default.width,
     x = json.string("x")?.toFloatOrNull()?.coerceIn(0f, 1f) ?: default.x,
     y = json.string("y")?.toFloatOrNull()?.coerceIn(0f, 1f) ?: default.y,
+    docked = json.string("docked") == "true",
   )
 }
 

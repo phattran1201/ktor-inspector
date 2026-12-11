@@ -4,7 +4,7 @@
 > in-app inspector: timeline, request/response detail, floating live log, cURL, send again, support upload.
 > Works with Ktor (plugin) or OkHttp/Retrofit (interceptor). Secrets are masked before storage. Android only.
 
-Coordinates: `com.github.phattran1201:ktor-inspector:0.0.1` from JitPack (`maven("https://jitpack.io")`).
+Coordinates: `com.github.phattran1201:ktor-inspector:0.0.2` from JitPack (`maven("https://jitpack.io")`).
 Requires minSdk 29, Kotlin 2.4, Compose BOM 2026.06+. The app must add its own Ktor or OkHttp dependency.
 
 ## Setup (copy exactly, in this order)

@@ -8,7 +8,7 @@ In-app HTTP inspector for Android apps on **Ktor** or **OkHttp**, with a **Jetpa
 
 - 📼 **Records every call** on the device: 24 h timeline, survives crashes and restarts
 - 🔍 **DevTools-style screen**: Headers · Payload · Response (foldable JSON tree, search)
-- 🪟 **Floating live log** over your app, with Issues and method filters
+- 🪟 **Floating live log** over your app, with Issues and method filters, in-place clear, and bubble minimize
 - 🔁 **Copy as cURL**, **send again**, share or upload to support
 - 🔒 **Secrets masked before anything is written** (tokens, passwords, JWTs, auth headers)
 
@@ -23,7 +23,7 @@ dependencyResolutionManagement {
 }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.phattran1201:ktor-inspector:0.0.1") }
+dependencies { implementation("com.github.phattran1201:ktor-inspector:0.0.2") }
 ```
 
 Requires minSdk 29, Kotlin 2.4, Compose BOM 2026.06+. Bring your own Ktor or OkHttp; the library pulls in neither.

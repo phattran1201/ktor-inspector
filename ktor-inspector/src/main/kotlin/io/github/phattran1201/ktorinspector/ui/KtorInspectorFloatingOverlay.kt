@@ -1,22 +1,5 @@
 package io.github.phattran1201.ktorinspector.ui
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.key
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,12 +7,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,23 +36,36 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.phattran1201.ktorinspector.HttpLogPending
@@ -87,6 +89,7 @@ private const val LONGEST_METHOD = "DELETE"
 private val MENU_WIDTH = 240.dp
 private val MENU_GAP = 4.dp
 private val ROW_STEP = 48.dp
+private val HEADER_ICON_WIDTH = 42.dp
 
 private val STYLE_LABELS =
   listOf(
@@ -96,9 +99,10 @@ private val STYLE_LABELS =
 
 /**
  * The floating mini log the viewer minimizes into (see [KtorInspector.floating]): drag it anywhere, tap it to open the full
- * log ([onOpen], with the tapped call's id, or null), and pick its look with the gear. While calls are running the
- * bubble spins and the lines show them first. Draws nothing while it is hidden. It opens no window: put it last in
- * a full-size Box over your app, so it moves within that Box and lets every other touch through.
+ * log ([onOpen], with the tapped call's id, or null), clear saved calls in place, collapse the list into a round red
+ * bug bubble (tap to restore the list), and pick its look with the gear. While calls are running the bubble spins and
+ * the lines show them first. Draws nothing while it is hidden. It opens no window: put it last in a full-size Box over
+ * your app, so it moves within that Box and lets every other touch through.
  */
 @Composable
 public fun KtorInspectorFloatingOverlay(
@@ -166,7 +170,12 @@ private fun FloatingContent(
         if (state.onlyFailures) {
           emptyList()
         } else {
-          pending.filter { method == null || it.method.equals(method, ignoreCase = true) }.take(limit).map { MiniCall.Running(it, clock - it.startedAtMillis) }
+          pending.filter { method == null || it.method.equals(method, ignoreCase = true) }.take(limit).map {
+            MiniCall.Running(
+              it,
+              clock - it.startedAtMillis,
+            )
+          }
         }
       running +
         summaries
@@ -193,9 +202,14 @@ private fun FloatingContent(
   // Where the button that opened the method menu or the settings is (root coordinates) while it is open.
   var methodMenu by remember { mutableStateOf<Rect?>(null) }
   var settingsAt by remember { mutableStateOf<Rect?>(null) }
-  LaunchedEffect(state.expanded, state.style) {
+  var confirmClear by remember { mutableStateOf(false) }
+  LaunchedEffect(state.expanded, state.style, state.docked) {
     methodMenu = null
     settingsAt = null
+    confirmClear = false
+  }
+  LaunchedEffect(summaries.isEmpty()) {
+    if (summaries.isEmpty()) confirmClear = false
   }
 
   var origin by remember { mutableStateOf(Offset.Zero) }
@@ -207,7 +221,10 @@ private fun FloatingContent(
     val density = LocalDensity.current
     // The width being dragged, in dp, kept until the saved one arrives (like the position).
     var resized by remember { mutableStateOf<Float?>(null) }
-    val widest = with(density) { constraints.maxWidth.toDp().value }.coerceIn(KtorInspectorFloating.MIN_WIDTH.toFloat(), KtorInspectorFloating.MAX_WIDTH.toFloat())
+    val widest =
+      with(density) {
+        constraints.maxWidth.toDp().value
+      }.coerceIn(KtorInspectorFloating.MIN_WIDTH.toFloat(), KtorInspectorFloating.MAX_WIDTH.toFloat())
     val cardWidth = (resized ?: state.width.toFloat()).coerceIn(KtorInspectorFloating.MIN_WIDTH.toFloat(), widest)
     // The grip sits on the side facing the middle of the screen, so the card grows away from the edge it is kept at.
     val gripAtStart = state.x > HALF
@@ -238,7 +255,8 @@ private fun FloatingContent(
         },
         onDrag = { dy ->
           rowDrag += dy
-          draggedRows = (dragStartRows + (rowDrag / rowStepPx).roundToInt()).coerceIn(KtorInspectorFloating.MIN_ROWS, KtorInspectorFloating.MAX_ROWS)
+          draggedRows =
+            (dragStartRows + (rowDrag / rowStepPx).roundToInt()).coerceIn(KtorInspectorFloating.MIN_ROWS, KtorInspectorFloating.MAX_ROWS)
         },
         onEnd = {
           draggedRows?.let { end ->
@@ -251,10 +269,33 @@ private fun FloatingContent(
       )
     val card: @Composable (@Composable () -> Unit) -> Unit = { content -> FloatingCard(cardWidth.dp, grip, content) }
     val toggleSettings = { anchor: Rect -> settingsAt = if (settingsAt == null) anchor else null }
-    val again: SendAgainFor? = if (state.sendAgain && resendOn) { call -> (call as? MiniCall.Done)?.let { sendAgain.forRow(it.row) } } else null
+    val again: SendAgainFor? =
+      if (state.sendAgain &&
+        resendOn
+      ) {
+        { call -> (call as? MiniCall.Done)?.let { sendAgain.forRow(it.row) } }
+      } else {
+        null
+      }
     val hide = {
       settingsAt = null
+      confirmClear = false
       update { it.copy(visible = false) }
+    }
+    val dock = {
+      settingsAt = null
+      methodMenu = null
+      confirmClear = false
+      update { it.copy(docked = true) }
+    }
+    val undock = {
+      settingsAt = null
+      update { it.copy(docked = false) }
+    }
+    val clearLog = {
+      confirmClear = false
+      scope.launch { inspector.clear() }
+      Unit
     }
     var bubbleBounds by remember { mutableStateOf(Rect.Zero) }
     Box(
@@ -279,6 +320,7 @@ private fun FloatingContent(
                   dragged = null
                 }
               },
+              onDragCancel = { dragged = null },
             ) { change, amount ->
               change.consume()
               val from = dragged ?: anchoredTopLeft(current.x, current.y, size, screen)
@@ -290,28 +332,59 @@ private fun FloatingContent(
             }
           },
     ) {
-      when (state.style) {
-        KtorInspectorFloatingStyle.Bubble ->
-          Box(modifier = Modifier.onGloballyPositioned { bubbleBounds = it.boundsInRoot() }) {
-            Bubble(summaries.firstOrNull(), newFailures, busy, running, onClick = { open(null) }, onLongClick = { toggleSettings(bubbleBounds) })
-          }
-        KtorInspectorFloatingStyle.Expandable ->
-          ExpandableLine(
-            calls = shown,
-            state = state,
-            newFailures = newFailures,
-            failureCount = failureCount,
-            methodMenuOpen = methodMenu != null,
-            onMethodMenu = { anchor -> methodMenu = if (methodMenu == null) anchor else null },
-            now = inspector::now,
-            again = again,
-            rowsGrip = rowsGrip,
-            card = card,
-            onOpen = open,
-            onChange = update,
-            onSettings = toggleSettings,
-            onHide = hide,
+      if (state.docked) {
+        Box(modifier = Modifier.onGloballyPositioned { bubbleBounds = it.boundsInRoot() }) {
+          Bubble(
+            summaries.firstOrNull(),
+            newFailures,
+            busy,
+            running,
+            contentDescription = "Show floating log",
+            onClick = undock,
+            onLongClick = { toggleSettings(bubbleBounds) },
           )
+        }
+      } else {
+        when (state.style) {
+          KtorInspectorFloatingStyle.Bubble -> {
+            Box(modifier = Modifier.onGloballyPositioned { bubbleBounds = it.boundsInRoot() }) {
+              Bubble(
+                summaries.firstOrNull(),
+                newFailures,
+                busy,
+                running,
+                contentDescription = "Open Network Inspector",
+                onClick = { open(null) },
+                onLongClick = { toggleSettings(bubbleBounds) },
+              )
+            }
+          }
+
+          KtorInspectorFloatingStyle.Expandable -> {
+            ExpandableLine(
+              calls = shown,
+              state = state,
+              totalCount = summaries.size,
+              confirmClear = confirmClear,
+              newFailures = newFailures,
+              failureCount = failureCount,
+              methodMenuOpen = methodMenu != null,
+              onMethodMenu = { anchor -> methodMenu = if (methodMenu == null) anchor else null },
+              now = inspector::now,
+              again = again,
+              rowsGrip = rowsGrip,
+              card = card,
+              onOpen = open,
+              onChange = update,
+              onSettings = toggleSettings,
+              onClearClick = { confirmClear = !confirmClear },
+              onClearCancel = { confirmClear = false },
+              onClearConfirm = clearLog,
+              onDock = dock,
+              onHide = hide,
+            )
+          }
+        }
       }
     }
     val gap = with(density) { MENU_GAP.toPx() }
@@ -325,7 +398,17 @@ private fun FloatingContent(
     settingsAt?.let { anchor ->
       DismissArea { settingsAt = null }
       Box(modifier = Modifier.dropDownAt(anchor, origin, gap)) {
-        FloatingSettings(state, rows, resendOn, onChange = update, onHide = hide, onDone = { settingsAt = null })
+        FloatingSettings(
+          state = state,
+          rows = rows,
+          totalCount = summaries.size,
+          resendOn = resendOn,
+          onChange = update,
+          onDockToggle = if (state.docked) undock else dock,
+          onClear = clearLog,
+          onHide = hide,
+          onDone = { settingsAt = null },
+        )
       }
     }
   }
@@ -392,8 +475,8 @@ internal fun anchorFractions(
 }
 
 /**
- * Round button: the last call's status as its ring, a spinning ring and the count while calls run, new failures as a
- * badge; long press for settings.
+ * Round red bug button: the last call's status as its ring, a spinning ring and the count while calls run, new failures
+ * as a badge; long press for settings.
  */
 @Composable
 private fun Bubble(
@@ -401,21 +484,23 @@ private fun Bubble(
   newFailures: Int,
   busy: Boolean,
   running: Int,
+  contentDescription: String = "Open Network Inspector",
   onClick: () -> Unit,
   onLongClick: () -> Unit,
 ) {
   val colors = inspectorColors
+  val ringColor = latest?.let { statusColor(it.status) }?.takeIf { it != colors.danger } ?: colors.surface
   Box(contentAlignment = Alignment.Center) {
     if (busy) CircularProgressIndicator(color = colors.accent, strokeWidth = 4.dp, modifier = Modifier.size(72.dp))
     Surface(
       modifier = Modifier.size(72.dp).padding(4.dp),
       shape = CircleShape,
-      color = colors.surface,
+      color = colors.danger,
       shadowElevation = 8.dp,
-      border = BorderStroke(3.dp, latest?.let { statusColor(it.status) } ?: colors.border),
+      border = BorderStroke(3.dp, ringColor),
     ) {
       Box(modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick), contentAlignment = Alignment.Center) {
-        NIcon(KtorInspectorIcons.Terminal, tint = colors.accent, size = 30.dp, contentDescription = "Open Network Inspector")
+        NIcon(KtorInspectorIcons.BugReport, tint = colors.onDanger, size = 30.dp, contentDescription = contentDescription)
       }
     }
     if (newFailures > 0) FailureBadge(newFailures, Modifier.align(Alignment.TopEnd))
@@ -471,13 +556,15 @@ private fun ClosedLine(
 }
 
 /**
- * Closed: the last call on one line with the arrow and close. Open: a header of icons (count −/+, open the full log,
- * settings, close) over the latest [KtorInspectorFloating.rows] calls. Both are kept ([KtorInspectorFloating.expanded]).
+ * Closed: the last call on one line with the arrow, minimize and close. Open: a header of icons (clear, open the full log,
+ * settings, collapse, minimize, close) over the latest [KtorInspectorFloating.rows] calls. Both are kept ([KtorInspectorFloating.expanded]).
  */
 @Composable
 private fun ExpandableLine(
   calls: List<MiniCall>,
   state: KtorInspectorFloating,
+  totalCount: Int,
+  confirmClear: Boolean,
   newFailures: Int,
   failureCount: Int,
   methodMenuOpen: Boolean,
@@ -489,6 +576,10 @@ private fun ExpandableLine(
   onOpen: (Long?) -> Unit,
   onChange: ((KtorInspectorFloating) -> KtorInspectorFloating) -> Unit,
   onSettings: (Rect) -> Unit,
+  onClearClick: () -> Unit,
+  onClearCancel: () -> Unit,
+  onClearConfirm: () -> Unit,
+  onDock: () -> Unit,
   onHide: () -> Unit,
 ) {
   val colors = inspectorColors
@@ -500,33 +591,52 @@ private fun ExpandableLine(
       if (!state.expanded) {
         ClosedLine(calls.firstOrNull(), newFailures, now, again, onOpen, onHide) {
           NIconButton(KtorInspectorIcons.KeyboardArrowDown, "Show more calls", toggle, tint = colors.accent)
+          NIconButton(KtorInspectorIcons.Remove, "Minimize to bubble", onDock, tint = colors.textSubtle)
         }
       } else {
         Column {
           Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            HttpFilterChip(
-              label = "Issues",
-              selected = state.onlyFailures,
-              count = failureCount,
-              color = colors.danger,
-              onColor = colors.onDanger,
-              padding = COMPACT_PADDING,
-              onClick = { onChange { it.copy(onlyFailures = !it.onlyFailures) } },
-            )
-            MethodButton(state.method, open = methodMenuOpen, onClick = onMethodMenu)
-            Box(modifier = Modifier.weight(1f))
-            NIconButton(KtorInspectorIcons.OpenInFull, "Open Network Inspector", { onOpen(null) }, tint = colors.textSubtle)
-            Box(modifier = Modifier.onGloballyPositioned { gearBounds = it.boundsInRoot() }) {
-              NIconButton(KtorInspectorIcons.Settings, "Floating log settings", { onSettings(gearBounds) }, tint = colors.textSubtle)
+            Row(
+              modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              HttpFilterChip(
+                label = "Issues",
+                selected = state.onlyFailures,
+                count = failureCount,
+                color = colors.danger,
+                onColor = colors.onDanger,
+                padding = COMPACT_PADDING,
+                onClick = { onChange { it.copy(onlyFailures = !it.onlyFailures) } },
+              )
+              MethodButton(state.method, open = methodMenuOpen, onClick = onMethodMenu)
             }
-            NIconButton(KtorInspectorIcons.KeyboardArrowUp, "Show fewer calls", toggle, tint = colors.accent)
-            NIconButton(KtorInspectorIcons.Close, "Hide floating log", onHide, tint = colors.textSubtle)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              FloatingHeaderIcon(KtorInspectorIcons.Delete, "Clear log", onClearClick, enabled = totalCount > 0, tint = colors.danger)
+              FloatingHeaderIcon(KtorInspectorIcons.OpenInFull, "Open Network Inspector", { onOpen(null) }, tint = colors.textSubtle)
+              Box(modifier = Modifier.onGloballyPositioned { gearBounds = it.boundsInRoot() }) {
+                FloatingHeaderIcon(
+                  KtorInspectorIcons.Settings,
+                  "Floating log settings",
+                  { onSettings(gearBounds) },
+                  tint = colors.textSubtle,
+                )
+              }
+              FloatingHeaderIcon(KtorInspectorIcons.KeyboardArrowUp, "Show fewer calls", toggle, tint = colors.accent)
+              FloatingHeaderIcon(KtorInspectorIcons.Remove, "Minimize to bubble", onDock, tint = colors.textSubtle)
+              FloatingHeaderIcon(KtorInspectorIcons.Close, "Hide floating log", onHide, tint = colors.textSubtle)
+            }
           }
           Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+          if (confirmClear && totalCount > 0) {
+            FloatingConfirmClear(totalCount, onCancel = onClearCancel, onConfirm = onClearConfirm)
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+          }
           if (calls.isEmpty()) {
             NText(
               listOfNotNull("No", state.method, if (state.onlyFailures) "failed calls" else "calls").joinToString(" "),
@@ -540,6 +650,59 @@ private fun ExpandableLine(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun FloatingHeaderIcon(
+  icon: Int,
+  contentDescription: String,
+  onClick: () -> Unit,
+  enabled: Boolean = true,
+  tint: Color = inspectorColors.text,
+) {
+  Box(
+    modifier =
+      Modifier
+        .size(HEADER_ICON_WIDTH)
+        .alpha(if (enabled) 1f else 0.4f)
+        .clip(CircleShape)
+        .clickable(enabled = enabled, onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    NIcon(icon, tint = tint, contentDescription = contentDescription)
+  }
+}
+
+@Composable
+private fun FloatingConfirmClear(
+  count: Int,
+  onCancel: () -> Unit,
+  onConfirm: () -> Unit,
+) {
+  val colors = inspectorColors
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .background(colors.danger.copy(alpha = FAILED_ROW_ALPHA).compositeOver(colors.surface))
+        .padding(horizontal = 12.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    NText("Delete all $count saved calls?", size = inspectorType.label, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    NButton("Cancel", color = colors.textSubtle, height = 48.dp, size = inspectorType.label, padding = COMPACT_PADDING, onClick = onCancel)
+    NButton(
+      "Delete",
+      icon = KtorInspectorIcons.Delete,
+      color = colors.danger,
+      contentColor = colors.onDanger,
+      filled = true,
+      height = 48.dp,
+      size = inspectorType.label,
+      padding = COMPACT_PADDING,
+      onClick = onConfirm,
+    )
   }
 }
 
@@ -561,11 +724,18 @@ private fun CallRow(
     modifier =
       Modifier
         .fillMaxWidth()
-        .background(call.tint(if (failed) colors.danger.copy(alpha = FAILED_ROW_ALPHA).compositeOver(colors.surface) else colors.surface, now)),
+        .background(
+          call.tint(if (failed) colors.danger.copy(alpha = FAILED_ROW_ALPHA).compositeOver(colors.surface) else colors.surface, now),
+        ),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(
-        modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(call.openId) }.padding(horizontal = 12.dp),
+        modifier =
+          Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .clickable { onOpen(call.openId) }
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
       ) {
         CallLine(call, rowAgain)
@@ -673,8 +843,17 @@ private fun MiniCall.tint(
   now: () -> Long,
 ): Color =
   when (this) {
-    is MiniCall.Running -> inspectorColors.pendingTint.compositeOver(base)
-    is MiniCall.Done -> inspectorColors.withFinishedTint(base, rememberJustFinished(key, row.startedAtMillis + row.durationMillis, now), row.isFailure)
+    is MiniCall.Running -> {
+      inspectorColors.pendingTint.compositeOver(base)
+    }
+
+    is MiniCall.Done -> {
+      inspectorColors.withFinishedTint(
+        base,
+        rememberJustFinished(key, row.startedAtMillis + row.durationMillis, now),
+        row.isFailure,
+      )
+    }
   }
 
 @Composable
@@ -694,7 +873,13 @@ private fun RunningLine(running: MiniCall.Running) {
   val colors = inspectorColors
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HttpTag(running.call.method, methodColor(running.call.method))
-    NText(running.call.url.pathOnly(), size = inspectorType.label, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+    NText(
+      running.call.url.pathOnly(),
+      size = inspectorType.label,
+      weight = FontWeight.SemiBold,
+      maxLines = 1,
+      modifier = Modifier.weight(1f),
+    )
     MillisText(running.elapsedMillis, inspectorType.caption)
     NText(
       "· ${LocalKtorInspectorFormats.current.time(running.call.startedAtMillis)}",
@@ -763,7 +948,12 @@ private fun MethodButton(
       NText(LONGEST_METHOD, size = inspectorType.body, weight = FontWeight.Bold, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
       NText(method ?: "All", size = inspectorType.body, color = method?.let { color } ?: colors.textSubtle, weight = FontWeight.Bold)
     }
-    NIcon(if (open) KtorInspectorIcons.KeyboardArrowUp else KtorInspectorIcons.KeyboardArrowDown, tint = method?.let { color } ?: colors.textSubtle, size = 22.dp)
+    NIcon(
+      if (open) KtorInspectorIcons.KeyboardArrowUp else KtorInspectorIcons.KeyboardArrowDown,
+      tint =
+        method?.let { color } ?: colors.textSubtle,
+      size = 22.dp,
+    )
   }
 }
 
@@ -833,6 +1023,7 @@ private fun CountBadge(
         .widthIn(min = 26.dp)
         .heightIn(min = 26.dp)
         .background(color, CircleShape)
+        .border(1.5.dp, inspectorColors.surface, CircleShape)
         .padding(horizontal = 6.dp),
     contentAlignment = Alignment.Center,
   ) {
@@ -866,7 +1057,9 @@ private fun FloatingCard(
     } else {
       // The grip is laid over the content's side, not sized by intrinsics, so the content can animate its height.
       Box {
-        Box(modifier = Modifier.padding(start = if (grip.atStart) GRIP_WIDTH else 0.dp, end = if (grip.atStart) 0.dp else GRIP_WIDTH)) { content() }
+        Box(
+          modifier = Modifier.padding(start = if (grip.atStart) GRIP_WIDTH else 0.dp, end = if (grip.atStart) 0.dp else GRIP_WIDTH),
+        ) { content() }
         Box(modifier = Modifier.matchParentSize(), contentAlignment = if (grip.atStart) Alignment.CenterStart else Alignment.CenterEnd) {
           ResizeGrip(grip)
         }
@@ -895,28 +1088,38 @@ private fun ResizeGrip(grip: Grip) {
   }
 }
 
-/** Settings drop-down of the floating log: style, how many calls, the send-again button; hide and done at the top. */
+/** Settings drop-down of the floating log: style, how many calls, the send-again button, minimize, clear & hide; close at the top. */
 @Composable
 private fun FloatingSettings(
   state: KtorInspectorFloating,
   rows: Int,
+  totalCount: Int,
   resendOn: Boolean,
   onChange: ((KtorInspectorFloating) -> KtorInspectorFloating) -> Unit,
+  onDockToggle: () -> Unit,
+  onClear: () -> Unit,
   onHide: () -> Unit,
   onDone: () -> Unit,
 ) {
   val colors = inspectorColors
+  var confirmingClear by remember { mutableStateOf(false) }
+  LaunchedEffect(totalCount) {
+    if (totalCount == 0) confirmingClear = false
+  }
   FloatingCard {
-    // As wide as its widest row, so the title row can push Hide and Done to the end.
+    // As wide as its widest row, so the title row can push Close to the end.
     Column(modifier = Modifier.width(IntrinsicSize.Max).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         NText("Settings", size = inspectorType.title, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        NButton("Hide", icon = KtorInspectorIcons.Close, color = colors.textSubtle, height = 48.dp, size = inspectorType.label, padding = COMPACT_PADDING, onClick = onHide)
-        NButton("Done", icon = KtorInspectorIcons.Check, filled = true, height = 48.dp, size = inspectorType.label, padding = COMPACT_PADDING, onClick = onDone)
+        NIconButton(KtorInspectorIcons.Close, "Close settings", onDone, tint = colors.textSubtle)
       }
       SettingRow("Show as") {
         STYLE_LABELS.forEach { (style, label) ->
-          Choice(label, selected = state.style == style) { onChange { it.copy(style = style, expanded = true) } }
+          Choice(label, selected = state.style == style) { onChange { it.copy(style = style, expanded = true, docked = false) } }
         }
       }
       if (state.style == KtorInspectorFloatingStyle.Expandable) {
@@ -927,6 +1130,58 @@ private fun FloatingSettings(
         SettingRow("Send again") {
           Choice("Off", selected = !state.sendAgain) { onChange { it.copy(sendAgain = false) } }
           Choice("On", selected = state.sendAgain) { onChange { it.copy(sendAgain = true) } }
+        }
+      }
+      SettingRow("Quick") {
+        if (confirmingClear && totalCount > 0) {
+          NButton("Cancel", color = colors.textSubtle, height = 48.dp, size = inspectorType.label, padding = COMPACT_PADDING, onClick = {
+            confirmingClear =
+              false
+          })
+          NButton(
+            "Delete",
+            icon = KtorInspectorIcons.Delete,
+            color = colors.danger,
+            contentColor = colors.onDanger,
+            filled = true,
+            height = 48.dp,
+            size = inspectorType.label,
+            padding = COMPACT_PADDING,
+            onClick = {
+              confirmingClear = false
+              onClear()
+              onDone()
+            },
+          )
+        } else {
+          if (state.style == KtorInspectorFloatingStyle.Expandable || state.docked) {
+            NButton(
+              if (state.docked) "Show" else "Minimize",
+              icon = if (state.docked) KtorInspectorIcons.KeyboardArrowDown else KtorInspectorIcons.Remove,
+              height = 48.dp,
+              size = inspectorType.label,
+              padding = COMPACT_PADDING,
+              onClick = onDockToggle,
+            )
+          }
+          NButton(
+            "Clear",
+            icon = KtorInspectorIcons.Delete,
+            color = colors.danger,
+            enabled = totalCount > 0,
+            height = 48.dp,
+            size = inspectorType.label,
+            padding = COMPACT_PADDING,
+            onClick = { confirmingClear = true },
+          )
+          NButton(
+            "Hide",
+            color = colors.textSubtle,
+            height = 48.dp,
+            size = inspectorType.label,
+            padding = COMPACT_PADDING,
+            onClick = onHide,
+          )
         }
       }
     }

@@ -5,6 +5,8 @@ import io.github.phattran1201.ktorinspector.R
 
 /** Material Symbols Rounded (Apache 2.0) as vector drawables, so the library needs no icon dependency. */
 internal object KtorInspectorIcons {
+  @DrawableRes val BugReport: Int = R.drawable.ktorinspector_ic_bug_report
+
   @DrawableRes val Check: Int = R.drawable.ktorinspector_ic_check
 
   @DrawableRes val Checklist: Int = R.drawable.ktorinspector_ic_checklist

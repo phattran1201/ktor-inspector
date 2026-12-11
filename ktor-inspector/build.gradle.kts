@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.phattran1201"
-version = "0.0.1"
+version = "0.0.2"
 
 android {
   namespace = "io.github.phattran1201.ktorinspector"

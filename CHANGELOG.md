@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.2
+
+- `KtorInspectorFloatingOverlay`: added a Clear button with in-place confirmation in the floating header and settings.
+- Bubble minimize (`KtorInspectorFloating.docked`): collapse the floating list into a round red bug bubble (tap to
+  restore the list, drag anywhere); updated `KtorInspectorFloatingStyle.Bubble` to the same red bug icon with
+  contrasting badge borders.
+- Polished `FloatingSettings` (close icon button in header, `Hide` moved to quick actions).
+
 ## 0.0.1
 
 First public release.

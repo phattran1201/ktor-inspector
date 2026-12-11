@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rounded bug icon; tinted at draw time. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:pathData="M300,440 A180,180 0 0,1 660,440 L660,600 A180,180 0 0,1 300,600 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="76"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M353,313 L250,190 M607,313 L710,190 M304,410 L180,350 M656,410 L780,350 M300,520 L160,520 M660,520 L800,520 M304,630 L180,690 M656,630 L780,690 M420,455 L540,455 M420,585 L540,585"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="76"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

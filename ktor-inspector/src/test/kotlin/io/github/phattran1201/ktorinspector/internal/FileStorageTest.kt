@@ -94,6 +94,7 @@ class FileStorageTest {
           sendAgain = true,
           x = 0.25f,
           y = 0.5f,
+          docked = true,
         )
       FileHttpLogStorage(dir).apply {
         saveFloating(floating)
